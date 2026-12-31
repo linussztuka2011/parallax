@@ -34,10 +34,14 @@ def parse(argv=None):
                    help="0.3 to 0.9: smaller means less arm movement (default 0.55)")
     p.add_argument("--smoothing", type=float, default=1.4,
                    help="lower is calmer, higher is quicker (default 1.4)")
-    p.add_argument("--scroll-speed", type=float, default=2200)
+    p.add_argument("--scroll-speed", type=float, default=900, help="lower is slower (default 900)")
+    p.add_argument("--pinch", type=float, default=0.2,
+                   help="0.1 to 0.35: lower needs the fingers closer to click (default 0.2)")
     args = p.parse_args(argv)
     if not 0.3 <= args.reach <= 0.9:
         p.error("--reach must be between 0.3 and 0.9")
+    if not 0.1 <= args.pinch <= 0.35:
+        p.error("--pinch must be between 0.1 and 0.35")
     if args.smoothing <= 0:
         p.error("--smoothing must be positive")
     args.dry_run = args.dry_run or bool(args.video)
@@ -112,7 +116,7 @@ def main(argv=None):
     detector = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(MODEL)),
         running_mode=vision.RunningMode.VIDEO, num_hands=2))
-    engine = GestureEngine(Config(args.reach, args.scroll_speed, args.smoothing))
+    engine = GestureEngine(Config(args.reach, args.scroll_speed, args.smoothing, args.pinch))
     mouse = DryRunMouse() if args.dry_run else MacMouse()
 
     def perform(actions):
