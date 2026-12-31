@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Gesture logic (JavaScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.mjs
+      - run: bash -n mac/start.command && bash -n start-web.command
+
+  mac:
+    name: Mac hand mouse (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The same script a user double-clicks: it installs, downloads the model and runs.
+      # There is no camera here, so it reads a blank video instead.
+      - name: Make a test video
+        run: |
+          python -m venv /tmp/video
+          /tmp/video/bin/pip install --quiet opencv-python-headless
+          /tmp/video/bin/python -c "
+          import cv2, numpy
+          w = cv2.VideoWriter('/tmp/blank.avi', cv2.VideoWriter_fourcc(*'MJPG'), 30, (640, 480))
+          [w.write(numpy.zeros((480, 640, 3), numpy.uint8)) for _ in range(60)]
+          w.release()"
+      - name: Install and run through start.command
+        run: |
+          ./mac/start.command --video /tmp/blank.avi --side-camera /tmp/blank.avi --no-preview </dev/null | tee /tmp/run.log
+          grep -q "Stopped after 60 frames" /tmp/run.log
+      - name: Unit tests
+        run: cd mac && .venv/bin/python -m unittest discover -s tests -v
+      # Catches misspelt system names, which the tests with a stand-in Quartz cannot.
+      - name: macOS functions exist
+        run: |
+          cd mac && .venv/bin/python - <<'PY'
+          import re, pathlib, Quartz
+          from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+          names = set(re.findall(r"\b(?:q|self\.q)\.((?:CG|kCG)\w+)", pathlib.Path("handmouse/mouse.py").read_text()))
+          missing = sorted(n for n in names if not hasattr(Quartz, n))
+          assert names and not missing, missing
+          event = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitPixel, 2, 1, 1)
+          assert event is not None
+          from handmouse.mouse import MacMouse
+          print(len(names), "names found; screen", MacMouse().size)
+          PY
+
+  browser:
+    name: Pages in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright
+      - run: google-chrome --version || python -m playwright install --with-deps chrome
+      - run: python tests/smoke.py
+      - run: python tests/apps.py
