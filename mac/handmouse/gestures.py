@@ -12,7 +12,7 @@ MCPS, TIPS = (5, 9, 13, 17), (8, 12, 16, 20)
 
 CURLED = 1.25                                   # tip-to-wrist / knuckle-to-wrist
 EXTENDED = 1.45
-PINCH_ON, PINCH_OFF = 0.28, 0.45                # thumb gap / palm length
+PINCH_ON, PINCH_HOLD = 0.20, 0.12               # thumb gap / palm length; extra slack to hold
 
 ACTIVATE_S, PAUSE_S = 0.8, 1.0
 LOST_RELEASE_S, LOST_PAUSE_S = 0.25, 2.5
@@ -22,7 +22,8 @@ DRAG_START = 0.012                              # screen fraction before a held 
 @dataclass
 class Config:
     reach: float = 0.55       # part of the camera picture that spans the whole screen
-    scroll_speed: float = 2200.0
+    scroll_speed: float = 900.0
+    pinch: float = PINCH_ON   # how close the fingers must be; lower is stricter
     smoothing: float = 1.4    # One Euro minimum cutoff in Hz; lower is calmer
 
 
@@ -49,7 +50,7 @@ class OneEuro:
         return self.x
 
 
-def classify(world, pinching=None):
+def classify(world, pinching=None, pinch_on=PINCH_ON):
     """Return (pose, gaps). Pose: fist, open, scroll, pinch, right or neutral.
 
     `pinching` is the pinch currently held ("pinch"/"right"/None), so that it
@@ -64,7 +65,7 @@ def classify(world, pinching=None):
     if all(r < CURLED for r in ratio):
         return "fist", gaps
     for name, i in (("pinch", 0), ("right", 1)):
-        limit = PINCH_OFF if pinching == name else PINCH_ON
+        limit = pinch_on + PINCH_HOLD if pinching == name else pinch_on
         other = gaps[1 - i]
         # A finger that is curled right up is not pinching; the nearer gap wins.
         if gaps[i] < limit and ratio[i] > CURLED and (pinching == name or gaps[i] <= other):
@@ -135,7 +136,7 @@ class GestureEngine:
 
         self._seen = t
         pose, _ = classify(world, {"left": "pinch"}.get(self._button)
-                           or ("right" if self.pose == "right" else None))
+                           or ("right" if self.pose == "right" else None), self.config.pinch)
         if pose != self._candidate:
             self._candidate, self._since, self._votes = pose, t, 1
         else:

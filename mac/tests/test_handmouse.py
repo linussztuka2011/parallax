@@ -69,6 +69,12 @@ class Gestures(unittest.TestCase):
         self.assertEqual(buttons(d.feed("pinch") + d.feed("neutral")),
                          [("down", "left"), ("up", "left")])
 
+    def test_nearly_touching_is_not_a_click(self):
+        near = hand("pinch")
+        near[4] = (near[8][0] - 0.023, near[8][1], 0.0)       # about a quarter palm apart
+        self.assertNotEqual(classify(near)[0], "pinch")
+        self.assertEqual(classify(near, "pinch")[0], "pinch")  # but a held pinch stays
+
     def test_drag_and_pointer_is_mirrored(self):
         d = self.on()
         d.feed("pinch")
