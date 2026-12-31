@@ -6,6 +6,10 @@ These are the browser experiments behind the [ElstonWorks head-tracking Short](h
 
 ![The hands demo in mouse mode, showing floating shapes in a room overlooking a ringed planet](docs/parallax-view.jpg)
 
+## Use it beyond the demo
+
+Control your Mac with your hand, view your own 3D models, or add head and hand input to your own web pages. See [ANLEITUNG.md](ANLEITUNG.md) (German).
+
 ## Try it
 
 Download and extract the repository with **Code → Download ZIP**, or clone it with Git. Open a terminal in the folder containing `index.html`. With Python 3 installed, start a local server.

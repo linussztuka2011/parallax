@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Parallax Viewer: your 3D models</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; overflow: hidden; background: #070b18; color: #eef3ff; font: 13px/1.5 system-ui, sans-serif; }
+  canvas#three { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .panel { position: fixed; background: #080e1bea; border: 1px solid #adc6ef30; border-radius: 14px; padding: 12px 16px; z-index: 5; }
+  #tools { top: 16px; left: 16px; max-width: 330px; }
+  #help { bottom: 16px; left: 16px; color: #bdcce0; }
+  body.clean .panel, body.clean #preview { display: none; }
+  button, .file { font: inherit; color: #eef3ff; background: #213148; border: 1px solid #adc6ef30; border-radius: 8px; padding: 7px 11px; cursor: pointer; display: inline-block; margin: 0 4px 6px 0; }
+  #start { background: #ffcb8e; color: #221708; font-weight: 650; }
+  input[type=number] { width: 70px; font: inherit; color: inherit; background: #151f30; border: 1px solid #adc6ef30; border-radius: 6px; padding: 3px 6px; float: right; }
+  label.row { display: block; margin: 6px 0; overflow: hidden; }
+  #file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #status { margin: 4px 0 0; color: #86e6dd; }
+  #preview { position: fixed; right: 16px; bottom: 16px; width: 200px; transform: scaleX(-1); border-radius: 12px; z-index: 5; }
+  #preview:not([srcObject]) { background: transparent; }
+</style>
+</head>
+<body>
+<canvas id="three"></canvas>
+<div id="tools" class="panel">
+  <button id="start">Start camera</button>
+  <label class="file">Open model<input id="file" type="file" multiple accept=".glb,.gltf,.stl,.obj,.bin,.png,.jpg,.jpeg,.webp"></label>
+  <button id="reset">Reset</button>
+  <div id="status" role="status">Drop a GLB, GLTF, STL or OBJ file anywhere.</div>
+  <details><summary>Your screen</summary>
+    <label class="row">Screen width (mm) <input id="widthMm" type="number" min="100" step="5"></label>
+    <label class="row">Camera above screen centre (mm) <input id="cameraAboveMm" type="number" min="1" step="5"></label>
+  </details>
+</div>
+<div id="help" class="panel">
+  <b>Hands:</b> pinch or fist to turn · both hands to resize and move<br>
+  <b>Mouse:</b> drag to turn · Shift-drag to move · scroll to resize · H hides panels
+</div>
+<video id="preview" muted playsinline hidden></video>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createParallax, viewportMm, applyOffAxis } from './lib/parallax.js';
+
+const $ = id => document.getElementById(id);
+const canvas = $('three');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b18);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(-1, 2, 2);
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera();
+
+const input = createParallax();
+let view, grid;
+let eye = { x: 0, y: 0, z: 500 };
+const stage = new THREE.Group();          // what the hands turn, move and resize
+scene.add(stage);
+
+// The room behind the screen: a wire box, so that depth is easy to read.
+function buildRoom() {
+  if (grid) { scene.remove(grid); grid.traverse(o => o.geometry?.dispose()); }
+  grid = new THREE.Group();
+  const { width: w, height: h } = view, d = w * 0.8, points = [];
+  for (let i = 0; i <= 8; i++) {
+    const x = -w / 2 + w * i / 8, y = -h / 2 + h * i / 8, z = -d * i / 8;
+    points.push(x, -h / 2, 0, x, -h / 2, -d, x, h / 2, 0, x, h / 2, -d, x, -h / 2, -d, x, h / 2, -d,
+      -w / 2, y, 0, -w / 2, y, -d, w / 2, y, 0, w / 2, y, -d, -w / 2, y, -d, w / 2, y, -d,
+      -w / 2, -h / 2, z, w / 2, -h / 2, z, -w / 2, h / 2, z, w / 2, h / 2, z,
+      -w / 2, -h / 2, z, -w / 2, h / 2, z, w / 2, -h / 2, z, w / 2, h / 2, z);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  grid.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x263b5e })));
+  scene.add(grid);
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  view = viewportMm(input.screen);
+  buildRoom();
+}
+
+// ---- the model ----
+let model = null;
+function dispose(object) {
+  object.traverse(o => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat().filter(Boolean)) {
+      Object.values(m).forEach(v => v?.isTexture && v.dispose());
+      m.dispose();
+    }
+  });
+}
+/** Centre the object and size it to about half the window. */
+function show(object) {
+  const box = new THREE.Box3().setFromObject(object);
+  const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  const longest = Math.max(size.x, size.y, size.z);
+  if (!(longest > 0) || !Number.isFinite(longest)) throw new Error('The model has no visible geometry.');
+  const fit = Math.min(view.height, view.width) * 0.55 / longest;
+  object.position.sub(centre).multiplyScalar(fit);
+  object.scale.multiplyScalar(fit);
+  if (model) { stage.remove(model); dispose(model); }
+  model = object;
+  stage.add(model);
+  reset();
+}
+function reset() {
+  stage.position.set(0, 0, -view.width * 0.08);
+  stage.quaternion.identity();
+  stage.scale.setScalar(1);
+}
+function sample() {
+  return new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.34, 180, 32),
+    new THREE.MeshStandardMaterial({ color: 0xffb25e, metalness: 0.7, roughness: 0.25 }));
+}
+
+// ---- loading files ----
+const plain = () => new THREE.MeshStandardMaterial({ color: 0xc8d4e8, metalness: 0.2, roughness: 0.55 });
+async function open(files) {
+  const main = [...files].find(f => /\.(glb|gltf|stl|obj)$/i.test(f.name));
+  if (!main) { $('status').textContent = 'No GLB, GLTF, STL or OBJ file in that selection.'; return; }
+  $('status').textContent = 'Loading ' + main.name + '…';
+  // A .gltf refers to its buffers and textures by name; serve those from the same selection.
+  const urls = new Map([...files].map(f => [f.name, URL.createObjectURL(f)]));
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier(url => urls.get(decodeURIComponent(url.split('/').pop())) ?? url);
+  try {
+    let object;
+    if (/\.stl$/i.test(main.name)) {
+      const geometry = new STLLoader().parse(await main.arrayBuffer());
+      geometry.computeVertexNormals();
+      object = new THREE.Mesh(geometry, plain());
+      object.rotation.x = -Math.PI / 2;                 // STL files are usually Z-up
+    } else if (/\.obj$/i.test(main.name)) {
+      object = new OBJLoader().parse(await main.text());
+      object.traverse(o => { if (o.isMesh) o.material = plain(); });
+    } else {
+      const draco = new DRACOLoader(manager).setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/libs/draco/');
+      const loader = new GLTFLoader(manager).setDRACOLoader(draco);
+      const data = /\.glb$/i.test(main.name) ? await main.arrayBuffer() : await main.text();
+      try { object = (await loader.parseAsync(data, '')).scene; }
+      finally { draco.dispose(); }
+    }
+    show(object);
+    $('status').textContent = main.name;
+  } catch (error) {
+    $('status').textContent = 'Could not open ' + main.name + ': ' + error.message;
+  } finally {
+    setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 30000);   // textures decode late
+  }
+}
+$('file').onchange = e => { open(e.target.files); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) open(e.dataTransfer.files); });
+
+// ---- moving it ----
+const AXIS_X = new THREE.Vector3(1, 0, 0), AXIS_Y = new THREE.Vector3(0, 1, 0);
+function turn(dx, dy) {
+  const q = new THREE.Quaternion();
+  stage.quaternion.premultiply(q.setFromAxisAngle(AXIS_Y, dx * Math.PI * 1.6));
+  stage.quaternion.premultiply(q.setFromAxisAngle(AXIS_X, dy * Math.PI * 1.6));
+}
+function move(dx, dy) {
+  stage.position.x = THREE.MathUtils.clamp(stage.position.x + dx * view.width, -view.width / 2, view.width / 2);
+  stage.position.y = THREE.MathUtils.clamp(stage.position.y - dy * view.height, -view.height / 2, view.height / 2);
+}
+const zoom = factor => stage.scale.setScalar(THREE.MathUtils.clamp(stage.scale.x * factor, 0.2, 5));
+
+let pair = null;                          // last distance and midpoint while two hands hold
+input.on('hands', hands => {
+  const held = hands.filter(h => h.grabbing);
+  if (held.length === 2) {
+    const [a, b] = held;
+    const now = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ids: a.id + ':' + b.id };
+    if (pair?.ids === now.ids && pair.d > 0.05) { zoom(now.d / pair.d); move(now.x - pair.x, now.y - pair.y); }
+    pair = now;
+  } else {
+    pair = null;
+    if (held.length === 1) turn(held[0].dx, held[0].dy);
+  }
+});
+
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerup', () => drag = null);
+canvas.addEventListener('pointercancel', () => drag = null);
+canvas.addEventListener('pointermove', e => {
+  if (drag) {
+    const dx = (e.clientX - drag.x) / innerWidth, dy = (e.clientY - drag.y) / innerHeight;
+    if (e.shiftKey) move(dx, dy); else turn(dx, dy);
+    drag = { x: e.clientX, y: e.clientY };
+  } else if (!input.running) {
+    eye = { x: (e.clientX / innerWidth - 0.5) * 420, y: (0.5 - e.clientY / innerHeight) * 320, z: 500 };
+  }
+});
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0012)); }, { passive: false });
+addEventListener('keydown', e => {
+  if (e.target.matches('input') || e.metaKey || e.ctrlKey) return;
+  if (e.key.toLowerCase() === 'h') document.body.classList.toggle('clean');
+  if (e.key.toLowerCase() === 'r') reset();
+});
+$('reset').onclick = reset;
+
+// ---- camera and settings ----
+input.on('head', e => eye = e);
+input.on('status', (status, error) => {
+  $('start').textContent = status === 'on' ? 'Stop camera' : status === 'starting' ? 'Starting…' : 'Start camera';
+  $('start').disabled = status === 'starting';
+  if (status === 'error') $('status').textContent = 'Could not start the camera: ' + error.message;
+  $('preview').hidden = status !== 'on';
+  $('preview').srcObject = status === 'on' ? input.video.srcObject : null;
+  if (status === 'on') $('preview').play();
+});
+$('start').onclick = () => input.running ? input.stop() : input.start();
+for (const id of ['widthMm', 'cameraAboveMm']) {
+  $(id).value = input.screen[id];
+  $(id).onchange = () => { input.saveScreen({ [id]: parseFloat($(id).value) }); $(id).value = input.screen[id]; resize(); };
+}
+
+addEventListener('resize', resize);
+resize();
+show(sample());
+renderer.setAnimationLoop(() => {
+  applyOffAxis(camera, viewportMm(input.screen, eye));
+  renderer.render(scene, camera);
+});
+window.__viewer = { stage, input, open, get model() { return model; }, get eye() { return eye; } };
+</script>
+</body>
+</html>

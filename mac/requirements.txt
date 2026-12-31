@@ -1,0 +1,7 @@
+# Apple Silicon (and Linux, for the tests)
+mediapipe>=1.0,<2; platform_machine != "x86_64" or sys_platform != "darwin"
+# Intel Macs: the last release with an x86_64 wheel (Python 3.9 to 3.12)
+mediapipe==0.10.21; platform_machine == "x86_64" and sys_platform == "darwin"
+opencv-python
+pyobjc-framework-Quartz; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices; sys_platform == "darwin"

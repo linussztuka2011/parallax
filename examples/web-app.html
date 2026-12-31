@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Parallax: an ordinary web app with head and hands</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #070b18; color: #eef3ff; font: 15px/1.5 system-ui, sans-serif; }
+  #window { position: fixed; inset: 0; }
+  #window { pointer-events: none; }
+  .card { pointer-events: auto; }
+  #world { position: absolute; inset: 0; transform-style: preserve-3d; display: flex; gap: 32px; align-items: center; justify-content: center; }
+  .card { background: #142038; border: 1px solid #adc6ef30; border-radius: 16px; padding: 22px; width: 250px; box-shadow: 0 18px 40px #0009; }
+  .card:nth-child(1) { transform: translateZ(-90px); }
+  .card:nth-child(2) { transform: translateZ(30px); }
+  .card:nth-child(3) { transform: translateZ(-30px); }
+  button { font: inherit; color: #221708; background: #ffcb8e; border: 0; border-radius: 9px; padding: 14px 20px; margin: 4px 0; cursor: pointer; }
+  #list { height: 190px; overflow: auto; margin: 0; padding-left: 22px; }
+  header { position: fixed; top: 16px; left: 18px; z-index: 2; }
+</style>
+</head>
+<body>
+<header>
+  <button id="start">Start camera</button>
+  <div id="status">Move the mouse to look around. Start the camera to use head and hands.</div>
+</header>
+<div id="window"><div id="world">
+  <section class="card"><h2>Counter</h2><p id="count">0</p><button id="plus">Add one</button></section>
+  <section class="card"><h2>Gestures</h2><p>Pinch thumb and index finger to click. Raise two fingers over the list and move your hand to scroll.</p></section>
+  <section class="card"><h2>List</h2><ol id="list"></ol></section>
+</div></div>
+<script type="module">
+import { createParallax, viewportMm, applyCssDepth } from '../lib/parallax.js';
+import { handPointer } from '../lib/hand-pointer.js';
+
+const $ = id => document.getElementById(id);
+for (let i = 1; i <= 40; i++) $('list').appendChild(document.createElement('li')).textContent = 'Entry ' + i;
+let count = 0;
+$('plus').onclick = () => $('count').textContent = ++count;
+
+const input = createParallax();
+handPointer(input);
+const depth = eye => applyCssDepth($('window'), viewportMm(input.screen, eye));
+input.on('head', depth);
+input.on('status', (s, error) => {
+  $('status').textContent = { starting: 'Loading camera and models…', on: 'Camera on.', off: 'Camera off.' }[s]
+    ?? 'Could not start: ' + error.message;
+  $('start').textContent = s === 'on' ? 'Stop camera' : 'Start camera';
+});
+$('start').onclick = () => input.running ? input.stop() : input.start();
+addEventListener('pointermove', e => {
+  if (!input.running) depth({ x: (e.clientX - innerWidth / 2) * 0.4, y: (innerHeight / 2 - e.clientY) * 0.4, z: 500 });
+});
+depth();
+window.__demo = { input };
+</script>
+</body>
+</html>
