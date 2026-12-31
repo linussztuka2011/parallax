@@ -120,7 +120,8 @@ class GestureEngine:
         y = (image[ANCHOR][1] - (0.55 - reach / 2)) / reach
         return (min(1.0, max(0.0, self._fx(x, t))), min(1.0, max(0.0, self._fy(y, t))))
 
-    def update(self, image, world, t):
+    def update(self, image, world, t, apart=()):
+        """`apart` names the pinches a second view rules out; it never ends one."""
         if image is None:
             gone = t - self._seen
             actions = []
@@ -137,6 +138,9 @@ class GestureEngine:
         self._seen = t
         pose, _ = classify(world, {"left": "pinch"}.get(self._button)
                            or ("right" if self.pose == "right" else None), self.config.pinch)
+        held_now = "pinch" if self._button == "left" else self.pose
+        if pose in apart and pose != held_now:
+            pose = "neutral"
         if pose != self._candidate:
             self._candidate, self._since, self._votes = pose, t, 1
         else:
