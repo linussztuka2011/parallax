@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from handmouse.__main__ import config_from, parse  # noqa: E402
 from handmouse.gestures import GestureEngine, classify  # noqa: E402
 from handmouse.mouse import MacMouse  # noqa: E402
 from handmouse.side import apart, visible_gaps  # noqa: E402
@@ -46,6 +47,23 @@ class Driver:
 
 def buttons(actions):
     return [a for a in actions if a[0] in ("down", "up")]
+
+
+class CommandLine(unittest.TestCase):
+    def test_each_option_reaches_its_setting(self):
+        config = config_from(parse(["--reach", "0.4", "--scroll-speed", "500",
+                                    "--smoothing", "2", "--pinch", "0.15"]))
+        self.assertEqual((config.reach, config.scroll_speed, config.smoothing, config.pinch),
+                         (0.4, 500, 2, 0.15))
+
+    def test_defaults_open_palm_switches_on_and_does_not_click(self):
+        d = Driver()
+        d.engine = GestureEngine(config_from(parse([])))
+        actions = d.feed("open", 2)
+        self.assertTrue(d.engine.active)
+        self.assertEqual(buttons(actions), [])
+        self.assertEqual(buttons(d.feed("pinch") + d.feed("neutral")),
+                         [("down", "left"), ("up", "left")])
 
 
 class Gestures(unittest.TestCase):

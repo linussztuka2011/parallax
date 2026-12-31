@@ -1,3 +1,5 @@
+# Take ready-made packages over newer ones that would compile for many minutes (Intel Macs).
+--prefer-binary
 # Apple Silicon (and Linux, for the tests)
 mediapipe>=1.0,<2; platform_machine != "x86_64" or sys_platform != "darwin"
 # Intel Macs: the last release with an x86_64 wheel (Python 3.9 to 3.12)
