@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from handmouse.gestures import GestureEngine, classify  # noqa: E402
 from handmouse.mouse import MacMouse  # noqa: E402
+from handmouse.side import apart, visible_gaps  # noqa: E402
 
 
 def hand(pose):
@@ -110,6 +111,42 @@ class Gestures(unittest.TestCase):
         d = self.on()
         d.feed("pinch")
         self.assertEqual(d.engine.toggle(), [("up", "left")])
+
+
+def seen_from_side(pose, gap=0.0):
+    """A side view in a 640x480 picture: depth (z) runs left to right."""
+    world = hand(pose)
+    if gap:                                        # apart only toward the front camera
+        world[4] = (world[8][0], world[8][1], world[8][2] + gap)
+    image = [(0.5 + (x * 0.2 + z) * 1000 / 640, 0.8 + y * 1000 / 480) for x, y, z in world]
+    return image, world
+
+
+class SideView(unittest.TestCase):
+    def test_gap_that_the_front_cannot_see(self):
+        image, world = seen_from_side("pinch", gap=0.05)
+        self.assertGreater(visible_gaps(image, world, 640, 480)["pinch"], 0.4)
+        self.assertIn("pinch", apart([(image, world)], 640, 480, 0.2))
+
+    def test_touching_or_no_hand_rules_out_nothing(self):
+        self.assertNotIn("pinch", apart([seen_from_side("pinch")], 640, 480, 0.2))
+        self.assertEqual(apart([], 640, 480, 0.2), frozenset())
+
+    def test_blocks_a_new_click_but_keeps_a_drag(self):
+        d = Driver()
+        d.feed("open", 1.2)
+        d.feed("neutral")
+
+        def pinch(ruled_out):
+            actions = []
+            for _ in range(8):
+                d.t += 1 / 30
+                actions += d.engine.update([(0.5, 0.55)] * 21, hand("pinch"), d.t, ruled_out)
+            return buttons(actions)
+
+        self.assertEqual(pinch({"pinch"}), [])
+        self.assertEqual(pinch(frozenset()), [("down", "left")])
+        self.assertEqual(pinch({"pinch"}), [])
 
 
 class FakeQuartz(types.SimpleNamespace):

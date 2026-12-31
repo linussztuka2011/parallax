@@ -44,6 +44,20 @@ mac/start.command --dry-run          # nur anzeigen, nichts steuern
 mac/start.command --camera 1         # andere Kamera
 ```
 
+### Zweite Kamera von der Seite
+
+Eine Kamera von vorne sieht nicht, ob der Daumen den Finger berührt oder nur davor ist. Eine zweite Kamera von der Seite verhindert solche falschen Klicks.
+
+```sh
+mac/start.command --side-camera 1    # Nummer ausprobieren: 1, 2, …
+```
+
+- Stelle sie seitlich neben die Hand (etwa 90° zur Frontkamera), sodass Daumen und Zeigefinger gut zu sehen sind.
+- Im Kamerafenster erscheint ihr Bild unten rechts. Zeigt das große Bild die Seitenansicht, tausche die Nummern: `--camera 1 --side-camera 0`.
+- Unten links steht beim Klicken `side: touching`, `side: fingers apart` oder `side: no hand`.
+- Sieht sie keine Hand oder liefert kein Bild, zählt nur die Frontkamera.
+- iPhone im Gimbal: Tracking/Nachführen ausschalten.
+
 Gesteuert wird nur der Hauptbildschirm. Stütze den Ellbogen auf, sonst wird der Arm schnell müde.
 
 ## 2. Eigene 3D-Modelle ansehen
