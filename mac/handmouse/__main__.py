@@ -36,8 +36,8 @@ def parse(argv=None):
     p.add_argument("--no-preview", action="store_true", help="no camera window; stop with Ctrl+C")
     p.add_argument("--reach", type=float, default=0.55,
                    help="0.3 to 0.9: smaller means less arm movement (default 0.55)")
-    p.add_argument("--smoothing", type=float, default=1.4,
-                   help="lower is calmer, higher is quicker (default 1.4)")
+    p.add_argument("--smoothing", type=float, default=0.3,
+                   help="lower is calmer, higher is quicker (default 0.3)")
     p.add_argument("--scroll-speed", type=float, default=900, help="lower is slower (default 900)")
     p.add_argument("--pinch", type=float, default=0.2,
                    help="0.1 to 0.35: lower needs the fingers closer to click (default 0.2)")
@@ -52,6 +52,11 @@ def parse(argv=None):
         p.error("--side-camera must be a different camera than --camera")
     args.dry_run = args.dry_run or bool(args.video)
     return args
+
+
+def config_from(args):
+    return Config(reach=args.reach, scroll_speed=args.scroll_speed,
+                  smoothing=args.smoothing, pinch=args.pinch)
 
 
 def ensure_model():
@@ -143,7 +148,7 @@ def main(argv=None):
     detector = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(MODEL)),
         running_mode=vision.RunningMode.VIDEO, num_hands=2))
-    engine = GestureEngine(Config(args.reach, args.scroll_speed, args.smoothing, args.pinch))
+    engine = GestureEngine(config_from(args))
     mouse = DryRunMouse() if args.dry_run else MacMouse()
 
     def perform(actions):

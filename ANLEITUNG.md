@@ -37,7 +37,7 @@ Einstellungen (im Terminal):
 
 ```sh
 mac/start.command --reach 0.4        # weniger Armbewegung nötig
-mac/start.command --smoothing 0.8    # ruhigerer Zeiger
+mac/start.command --smoothing 1.0    # schnellerer Zeiger (Standard 0.3, kleiner = ruhiger)
 mac/start.command --pinch 0.15       # Klick erst, wenn die Finger noch näher sind (höher = leichter)
 mac/start.command --scroll-speed 600 # langsamer scrollen (Standard 900)
 mac/start.command --dry-run          # nur anzeigen, nichts steuern

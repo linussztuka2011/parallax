@@ -24,7 +24,7 @@ class Config:
     reach: float = 0.55       # part of the camera picture that spans the whole screen
     scroll_speed: float = 900.0
     pinch: float = PINCH_ON   # how close the fingers must be; lower is stricter
-    smoothing: float = 1.4    # One Euro minimum cutoff in Hz; lower is calmer
+    smoothing: float = 0.3    # One Euro minimum cutoff in Hz; lower is calmer
 
 
 class OneEuro:
