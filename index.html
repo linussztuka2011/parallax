@@ -2009,7 +2009,7 @@ function feedHand(id, x, y, z, open, tMs, now, idx = open, rest = open, tx = x, 
   const h = handSlot(id), t = tMs / 1000;
   let dt = h.fresh ? 0 : t - h.t;
   if (!h.fresh && dt <= 0) return;
-  if (dt > .15) {
+  if (dt > .15 && id !== 'mouse') {          // a slow frame does not lose the mouse
     for (const filter of [h.fx,h.fy,h.fz,h.tfx,h.tfy,h.tfz,h.ux,h.uy,h.ix,h.iy]) filter.reset();
     h.rebase = !!h.grab; h.cueAt = tMs; h.quietUntil = tMs + 110;
     h.du = h.dv = h.votes = 0; h.stroke=h.poised=null; h.settledAt=0; dt = 0;
